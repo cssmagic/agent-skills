@@ -1,0 +1,4 @@
+interface:
+  display_name: "Sync Global Agent Skills"
+  short_description: "Sync global agent skills links"
+  default_prompt: "Use $sync-global-agent-skills to link Claude Code's global skills directory to the shared agent skills directory."

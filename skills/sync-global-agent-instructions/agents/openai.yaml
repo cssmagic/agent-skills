@@ -1,0 +1,4 @@
+interface:
+  display_name: "Sync Global Agent Instructions"
+  short_description: "Sync global agent instructions"
+  default_prompt: "Use $sync-global-agent-instructions to sync this workspace's AGENTS.md into global Codex and Claude Code instruction files."
