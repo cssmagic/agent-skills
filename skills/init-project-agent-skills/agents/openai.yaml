@@ -1,0 +1,4 @@
+interface:
+  display_name: "Init Project Agent Skills"
+  short_description: "Initialize project agent skills"
+  default_prompt: "Use $init-project-agent-skills to initialize project-level agent skills directories and Claude Code links."
