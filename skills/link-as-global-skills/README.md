@@ -14,10 +14,12 @@ So, it is ideal for authors who are writing, debugging, or maintaining skills.
 
 ## What Does It Do?
 
-- Searches from your given start directory for a set of local skills.
+- Searches the given directory (by default, the current directory) recursively for `SKILL.md`. When skills are nested, it keeps the outermost one on each branch.
+- Checks for duplicate skill directory names across branches, ignoring case, and reports all conflicts before linking.
 - Symlinks those skill directories into `~/.agents/skills`. If it finds existing targets with the same names:
 	- Existing symlinks will be updated.
 	- Existing regular files or real directories won't be overwritten.
+- Reports how many links were created, updated, or unchanged and lists the skill directory names under each count.
 
 The result is simple: your local skills repository becomes the global skills source for this machine, ready for local agents to call at any time.
 

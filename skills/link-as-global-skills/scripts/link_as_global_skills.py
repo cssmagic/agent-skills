@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Symlink first-level skill directories into a global skills directory."""
+"""Discover local skills recursively and symlink them into a global skills directory."""
 
 from __future__ import annotations
 
@@ -14,34 +14,41 @@ def expand_path(raw_path: str) -> Path:
 	return Path(raw_path).expanduser().resolve()
 
 
-def find_source_dir(start_dir: Path) -> Path:
+def raise_walk_error(error: OSError) -> None:
+	raise error
+
+
+def find_skill_dirs(start_dir: Path) -> list[Path]:
 	if not start_dir.exists():
 		raise ValueError(f"Start directory does not exist: {start_dir}")
 
 	if not start_dir.is_dir():
 		raise ValueError(f"Start path is not a directory: {start_dir}")
 
-	for root, dir_names, file_names in os.walk(start_dir):
-		dir_names.sort(key=str.lower)
-		file_names.sort(key=str.lower)
+	skill_dirs: list[Path] = []
+	for root, dir_names, file_names in os.walk(start_dir, onerror=raise_walk_error):
+		directory = Path(root)
+		if "SKILL.md" in file_names and (directory / "SKILL.md").is_file():
+			skill_dirs.append(directory)
+			dir_names.clear()  # Every candidate below this skill has a skill ancestor.
 
-		if "SKILL.md" in file_names:
-			return Path(root).resolve().parent
+	if not skill_dirs:
+		raise ValueError(f"Could not find a SKILL.md file at or under: {start_dir}")
 
-	raise ValueError(f"Could not find a SKILL.md file under: {start_dir}")
+	return sorted(skill_dirs, key=lambda path: (path.name.casefold(), path))
 
 
-def iter_source_entries(source_dir: Path) -> tuple[list[Path], list[Path]]:
-	directories: list[Path] = []
-	skipped: list[Path] = []
+def check_skill_names(source_dirs: list[Path]) -> None:
+	by_name: dict[str, list[Path]] = {}
+	for source in source_dirs:
+		by_name.setdefault(source.name.casefold(), []).append(source)
 
-	for entry in sorted(source_dir.iterdir(), key=lambda path: path.name.lower()):
-		if entry.is_dir():
-			directories.append(entry)
-		else:
-			skipped.append(entry)
-
-	return directories, skipped
+	collisions = [paths for paths in by_name.values() if len(paths) > 1]
+	if collisions:
+		lines = ["Conflicting skill directory names (case-insensitive):"]
+		for sources in collisions:
+			lines.extend(f"- {source}" for source in sources)
+		raise ValueError("\n".join(lines))
 
 
 def preflight(source_dirs: list[Path], target_dir: Path) -> list[Path]:
@@ -58,10 +65,8 @@ def preflight(source_dirs: list[Path], target_dir: Path) -> list[Path]:
 	return conflicts
 
 
-def link_skills(source_dirs: list[Path], target_dir: Path) -> tuple[int, int, int]:
-	created = 0
-	updated = 0
-	unchanged = 0
+def link_skills(source_dirs: list[Path], target_dir: Path) -> dict[str, list[str]]:
+	results: dict[str, list[str]] = {"Created": [], "Updated": [], "Unchanged": []}
 
 	target_dir.mkdir(parents=True, exist_ok=True)
 
@@ -77,28 +82,29 @@ def link_skills(source_dirs: list[Path], target_dir: Path) -> tuple[int, int, in
 				existing_link = existing_link.resolve()
 
 		if existing_link == source:
-			unchanged += 1
+			results["Unchanged"].append(source.name)
 			continue
 
 		if target.is_symlink():
 			target.unlink()
-			updated += 1
+			status = "Updated"
 		else:
-			created += 1
+			status = "Created"
 
 		target.symlink_to(source, target_is_directory=True)
+		results[status].append(source.name)
 
-	return created, updated, unchanged
+	return results
 
 
 def build_parser() -> argparse.ArgumentParser:
 	parser = argparse.ArgumentParser(
-		description="Symlink first-level skill directories into a global skills directory.",
+		description=__doc__,
 	)
 	parser.add_argument(
 		"start_dir",
 		nargs="?",
-		help="Directory to search from. The first SKILL.md found under it determines the source.",
+		help="Directory to search recursively for skills. Defaults to the current directory.",
 	)
 	parser.add_argument(
 		"--target-dir",
@@ -113,18 +119,13 @@ def main(argv: Optional[list[str]] = None) -> int:
 
 	try:
 		start_dir = expand_path(args.start_dir) if args.start_dir else Path.cwd().resolve()
-		source_dir = find_source_dir(start_dir)
-	except ValueError as error:
+		source_dirs = find_skill_dirs(start_dir)
+		check_skill_names(source_dirs)
+	except (OSError, ValueError) as error:
 		print(error, file=sys.stderr)
 		return 2
 
 	target_dir = expand_path(args.target_dir)
-
-	source_dirs, skipped = iter_source_entries(source_dir)
-
-	if not source_dirs:
-		print(f"No first-level skill directories found in: {source_dir}", file=sys.stderr)
-		return 2
 
 	conflicts = preflight(source_dirs, target_dir)
 	if conflicts:
@@ -133,21 +134,15 @@ def main(argv: Optional[list[str]] = None) -> int:
 			print(f"- {conflict}", file=sys.stderr)
 		return 1
 
-	created, updated, unchanged = link_skills(source_dirs, target_dir)
+	results = link_skills(source_dirs, target_dir)
 
-	print(f"Source skills directory: {source_dir}")
+	print(f"Start directory: {start_dir}")
 	print(f"Target global skills directory: {target_dir}")
 	print(f"Linked skill count: {len(source_dirs)}")
-	print(f"Created symlinks: {created}")
-	print(f"Updated symlinks: {updated}")
-	print(f"Unchanged symlinks: {unchanged}")
-
-	if skipped:
-		print(f"Skipped non-directory entries: {len(skipped)}")
-		for entry in skipped:
-			print(f"- {entry.name}")
-	else:
-		print("Skipped non-directory entries: 0")
+	for status, names in results.items():
+		print(f"{status} symlinks: {len(names)}")
+		for name in names:
+			print(f"- {name}")
 
 	return 0
 

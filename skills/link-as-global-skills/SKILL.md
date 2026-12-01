@@ -10,12 +10,7 @@ metadata:
 
 ## Purpose
 
-Link locally developed skills into the global skills directory for this machine:
-
-- Start: a user-provided directory to search from, usually a skill development repository.
-- Source: the parent directory containing sibling skill directories, detected from the first `SKILL.md` found under the start directory.
-- Target: `~/.agents/skills` by default.
-- Result: each first-level source skill directory is available as a symlink under the target directory.
+Link locally developed skills into `~/.agents/skills`, using each discovered skill directory's name as its global link name.
 
 This skill is for skill developers. Ordinary skill users should normally install skills with the skills CLI instead of using this workflow.
 
@@ -30,7 +25,7 @@ Choose the start directory in this order:
 - If the user provides a directory when invoking the skill, use it as the start directory.
 - Otherwise, use the current working directory as the start directory.
 
-From the start directory, search downward for the first `SKILL.md` file. The directory containing that file is a skill directory, and its sibling directories are also treated as skill directories. The parent of that detected skill directory is the source skills directory whose first-level child directories will be linked.
+Search the start directory and its descendants for files named `SKILL.md`. Each containing directory is a candidate. When one candidate contains another, keep only the outermost candidate. If the start directory itself contains `SKILL.md`, it is the only skill in scope. Directory symlinks encountered during traversal are skipped.
 
 If the current conversation has no corresponding workspace and the user did not provide a start directory, ask the user for the start directory before running the script.
 
@@ -41,7 +36,6 @@ If no `SKILL.md` file is found under the start directory, ask the user for a dif
 ## Defaults
 
 - Target directory: `~/.agents/skills`
-- Link scope: all first-level directories in the source skills directory
 - Existing symlink targets: update them to point at the current source directories
 - Existing non-symlink targets: refuse to overwrite and stop
 - Missing target directory: create it
@@ -52,31 +46,29 @@ Never delete source directories or target entries.
 
 ## Workflow
 
-Normalize the start path and resolved source path before reporting or running commands.
-
-Run the bundled script from this skill directory. When the current working directory is the desired start directory, the start argument may be omitted:
+Run the bundled script by its path from the desired start directory. For example, when this skill lives in `~/.agents/skills`, running the following command searches the current working directory.
 
 ```bash
-python3 scripts/link_as_global_skills.py
+python3 ~/.agents/skills/link-as-global-skills/scripts/link_as_global_skills.py
 ```
 
-When the start directory is explicit:
+To specify a start directory, pass it as the first argument.
 
 ```bash
-python3 scripts/link_as_global_skills.py "/absolute/path/to/start"
+python3 ~/.agents/skills/link-as-global-skills/scripts/link_as_global_skills.py "/absolute/path/to/start"
 ```
 
-To use a non-default global skills directory:
+To select another target directory, use `--target-dir`.
 
 ```bash
-python3 scripts/link_as_global_skills.py "/absolute/path/to/start" --target-dir "/absolute/path/to/target/skills"
+python3 ~/.agents/skills/link-as-global-skills/scripts/link_as_global_skills.py "/absolute/path/to/start" --target-dir "/absolute/path/to/target/skills"
 ```
 
 The script performs preflight checks before linking:
 
 - start path exists and is a directory
 - a `SKILL.md` file is found at or under the start path
-- source skills directory contains at least one first-level directory
+- selected skill directory names are unique, ignoring case
 - target path is not an existing file
 - each existing mapped target is either absent or a symlink
 
@@ -84,13 +76,8 @@ The script performs preflight checks before linking:
 
 ## Reporting
 
-Summarize with:
+Report the start and target directories and the total skill count. Then show `Created symlinks`, `Updated symlinks`, and `Unchanged symlinks` in that order. Print each group's count followed by its skill directory names in alphabetical order, one bullet per name. Show a count of zero for empty groups.
 
-- source skills directory
-- target global skills directory
-- linked skill count
-- updated symlink count
-- unchanged symlink count
-- any skipped non-directory source entries
+If skill names collide, report the conflicting source paths so the user can rename a directory or narrow the search.
 
 If the script refuses to overwrite an existing non-symlink target, report that path and ask the user how they want to handle it.
